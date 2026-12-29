@@ -13,6 +13,7 @@ import prompts
 import safety
 
 MODEL = "gemma4:12b"
+EMBED_MODEL = "bge-m3"  # 뜻이 비슷한 글을 찾는 검색용 모델
 URL = "http://127.0.0.1:11434"
 
 
@@ -100,6 +101,21 @@ class Ollama:
 
     def chat(self, system: str, messages: list[dict]) -> AsyncIterator[str]:
         return self._stream(system, messages)
+
+    async def embed(self, texts: list[str]) -> list[list[float]]:
+        """글마다 뜻을 나타내는 숫자 목록을 만든다. 뜻이 비슷하면 숫자도 비슷하다."""
+        out = []
+        try:
+            for i in range(0, len(texts), 32):
+                res = await self._client.post("/api/embed", json={"model": EMBED_MODEL, "input": texts[i:i + 32]})
+                if res.status_code == 404:
+                    raise LLMError(f"검색용 모델이 없어요. 터미널에서 ollama pull {EMBED_MODEL} 을 실행해주세요.")
+                out += res.raise_for_status().json()["embeddings"]
+        except httpx.ConnectError as e:
+            raise LLMError("Ollama가 꺼져 있어요. 터미널에서 ollama serve 를 실행해주세요.") from e
+        except (httpx.HTTPError, ValueError, KeyError) as e:
+            raise LLMError("근거를 찾다가 Ollama에 문제가 생겼어요. 다시 보내주세요.") from e
+        return out
 
     async def _parse(self, system: str, content: str, shape: type[BaseModel]):
         messages = [{"role": "user", "content": content}]

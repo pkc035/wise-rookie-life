@@ -1,12 +1,14 @@
+import asyncio
+
 import pytest
 
 from scripts.collect_manual import pages
-from search import Search, grams, load
+from search import MeaningSearch, WordSearch, grams, load
 
 
 @pytest.fixture(scope="module")
 def engine():
-    return Search(load())
+    return WordSearch(load())
 
 
 def test_loads_every_article_and_page_with_its_source(engine):
@@ -35,3 +37,23 @@ def test_grams_ignore_particles_enough_to_overlap():
 def test_manual_page_number_comes_from_the_book():
     body = "본문입니다. " * 10
     assert pages(["표지", f"머리글\n42\n\uf0a3 {body}"]) == [(42, f"- {body.strip()}")]
+
+
+def test_meaning_search_orders_by_closeness_and_reuses_saved_vectors(engine, tmp_path):
+    calls = []
+
+    async def embed(texts):
+        calls.append(len(texts))
+        return [[2.0, 0.0] if "연차" in t else [0.0, 3.0] if "퇴직" in t else [1.0, 1.0] for t in texts]
+
+    async def run(passages, model="m"):
+        s = await MeaningSearch.build(passages, embed, model, tmp_path / "v.npz")
+        return await s.find("퇴직하고 싶어요", 2)
+
+    passages = [p for p in engine.passages if p.section in ("제60조", "제36조")][:2]
+    first = asyncio.run(run(passages))
+    assert len(first) == 2 and first[0][1] >= first[1][1]
+    assert asyncio.run(run(passages)) == first
+    assert calls == [2, 1, 1]  # 두 번째에는 질문만 계산한다
+    asyncio.run(run(passages, "other"))
+    assert calls == [2, 1, 1, 2, 1]  # 모델이 바뀌면 다시 만든다
