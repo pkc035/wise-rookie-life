@@ -47,8 +47,9 @@ def passed(item: dict, reply: str) -> bool:
 
 
 def save(name: str, items: list[dict], rows: list[dict]):
-    for item, row in zip(items, rows, strict=True):
-        row["pass"] = passed(item, row["reply"])
+    by_id = {item["id"]: item for item in items}
+    for row in rows:  # 질문이 늘기 전에 잰 결과도 다시 채점할 수 있게 번호로 찾는다
+        row["pass"] = passed(by_id[row["id"]], row["reply"])
 
     def score(**want):
         hit = [r["pass"] for r in rows if all(r[k] == v for k, v in want.items())]
@@ -56,7 +57,7 @@ def save(name: str, items: list[dict], rows: list[dict]):
 
     summary = {"model": MODEL, "law": score(kind="law"),
                "law_dev": score(kind="law", split="dev"), "law_test": score(kind="law", split="test"),
-               "unknown": score(kind="unknown"),
+               "manual": score(kind="manual"), "unknown": score(kind="unknown"),
                "avg_seconds": round(sum(r["seconds"] for r in rows) / len(rows), 1)}
     out = ROOT / "eval" / "results" / f"{name}.json"
     out.parent.mkdir(exist_ok=True)
