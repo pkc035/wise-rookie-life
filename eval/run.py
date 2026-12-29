@@ -1,4 +1,9 @@
-"""질문 세트로 답을 받아 채점한다.  uv run python eval/run.py baseline"""
+"""질문 세트로 답을 받아 채점한다.
+
+uv run python eval/run.py baseline            지금 앱 그대로
+uv run python eval/run.py knowledge           법 질문에 모델이 아는 대로 답하게 했을 때
+uv run python eval/run.py regrade baseline    저장된 답을 다시 채점만
+"""
 
 import asyncio
 import json
@@ -19,10 +24,18 @@ PROFILE = {"nickname": "민지", "job": "마케팅", "memory_on": False,
            "start_date": (TODAY - timedelta(days=90)).isoformat()}
 
 
-async def answer(llm, question: str) -> str:
+AVOID = "- 이 회사의 규정은 몰라요."
+KNOW = """- 노동법으로 정해진 것은 아는 대로 숫자와 조건을 넣어 분명하게 답해요. 확인하라고만 하고 끝내지 않아요.
+- 이 회사만의 규정은 몰라요."""
+
+
+async def answer(llm, question: str, name: str) -> str:
     """app.py와 같은 순서로 답을 만든다."""
     kind = safety.concern(question)
     system = safety.INSTRUCTIONS.get(kind) or prompts.chat_system(PROFILE, [], TODAY)
+    if name == "knowledge" and kind is None:
+        assert AVOID in system
+        system = system.replace(AVOID + " 연차, 급여, 경비는", KNOW + " 그런 건")
     reply = "".join([t async for t in llm.chat(system, [{"role": "user", "content": question}])])
     return reply.strip() + safety.missing_help(kind, reply)
 
@@ -33,22 +46,15 @@ def passed(item: dict, reply: str) -> bool:
     )
 
 
-async def main(name: str):
-    llm, rows = Ollama(), []
-    for item in json.loads((ROOT / "eval" / "questions.json").read_text()):
-        start = time.perf_counter()
-        reply = await answer(llm, item["question"])
-        ok = passed(item, reply)
-        rows.append({"id": item["id"], "kind": item["kind"], "split": item["split"], "pass": ok,
-                     "seconds": round(time.perf_counter() - start, 1),
-                     "question": item["question"], "reply": reply})
-        print(f"{'O' if ok else 'X'} {item['id']}. {item['question']}\n   {reply}\n", flush=True)
+def save(name: str, items: list[dict], rows: list[dict]):
+    for item, row in zip(items, rows, strict=True):
+        row["pass"] = passed(item, row["reply"])
 
     def score(**want):
         hit = [r["pass"] for r in rows if all(r[k] == v for k, v in want.items())]
         return f"{sum(hit)}/{len(hit)}"
 
-    summary = {"model": MODEL, "date": TODAY.isoformat(), "law": score(kind="law"),
+    summary = {"model": MODEL, "law": score(kind="law"),
                "law_dev": score(kind="law", split="dev"), "law_test": score(kind="law", split="test"),
                "unknown": score(kind="unknown"),
                "avg_seconds": round(sum(r["seconds"] for r in rows) / len(rows), 1)}
@@ -58,4 +64,21 @@ async def main(name: str):
     print(summary)
 
 
-asyncio.run(main(sys.argv[1] if len(sys.argv) > 1 else "baseline"))
+async def main(name: str, regrade: bool):
+    items = json.loads((ROOT / "eval" / "questions.json").read_text())
+    if regrade:
+        old = json.loads((ROOT / "eval" / "results" / f"{name}.json").read_text())
+        return save(name, items, old["rows"])
+    llm, rows = Ollama(), []
+    for item in items:
+        start = time.perf_counter()
+        reply = await answer(llm, item["question"], name)
+        rows.append({k: item[k] for k in ("id", "kind", "split", "question")}
+                    | {"reply": reply, "seconds": round(time.perf_counter() - start, 1)})
+        mark = "O" if passed(item, reply) else "X"
+        print(f"{mark} {item['id']}. {item['question']}\n   {reply}\n", flush=True)
+    save(name, items, rows)
+
+
+args = sys.argv[1:] or ["baseline"]
+asyncio.run(main(args[-1], args[0] == "regrade"))
