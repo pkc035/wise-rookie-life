@@ -1,0 +1,17 @@
+[project]
+name = "yeopjari"
+version = "0.1.0"
+description = "신입의 회사 적응을 챙겨주는 옆자리 선배 AI"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = ["fastapi>=0.115", "httpx>=0.27", "uvicorn>=0.30"]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

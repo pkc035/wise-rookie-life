@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>옆자리</title>
+<style>
+:root { --bg:#f3f5f1; --card:#fff; --ink:#22302a; --sub:#5d6b64; --line:#d8dfd8; --main:#2c6a4f; --mine:#dcebdf; --warn:#9b3a2c; color-scheme:light }
+@media (prefers-color-scheme:dark) { :root { --bg:#17201c; --card:#202b26; --ink:#e8eee9; --sub:#a3b1a9; --line:#35433c; --main:#7cc4a0; --mine:#2b4538; --warn:#f0a090; color-scheme:dark } }
+* { box-sizing:border-box }
+[hidden] { display:none !important }
+body { margin:0; height:100dvh; background:var(--bg); color:var(--ink); font:16px/1.6 -apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif; word-break:keep-all; overflow-wrap:anywhere }
+#app { max-width:680px; height:100%; margin:auto; padding:0 16px; display:flex; flex-direction:column }
+header { display:flex; align-items:center; gap:16px; padding:14px 0; border-bottom:1px solid var(--line) }
+h1 { font-size:20px; margin:0 auto 0 0 }
+h2 { font-size:18px; margin:0 0 4px }
+nav button { background:none; border:0; border-bottom:2px solid transparent; border-radius:0; color:var(--sub); padding:6px 4px; margin-left:10px }
+nav button[aria-current=page] { color:var(--ink); border-color:var(--main); font-weight:600 }
+main { flex:1; min-height:0; display:flex; flex-direction:column }
+.page { overflow-y:auto; padding:20px 0; flex:1 }
+#talk { padding:0; display:flex; flex-direction:column; min-height:0; overflow:hidden }
+#log { flex:1; overflow-y:auto; padding:20px 0; display:flex; flex-direction:column; gap:12px }
+.msg { max-width:85%; padding:10px 14px; border-radius:14px; white-space:pre-wrap; background:var(--card); align-self:flex-start }
+.msg.user { background:var(--mine); align-self:flex-end }
+.msg.wait { color:var(--sub) }
+.memo { font-size:14px; color:var(--sub); align-self:flex-start }
+form.send { display:flex; gap:8px; padding:12px 0 }
+input, textarea, select { width:100%; font:inherit; color:inherit; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 12px }
+textarea { resize:vertical }
+button { font:inherit; cursor:pointer; border:1px solid var(--line); border-radius:10px; background:var(--card); color:var(--ink); padding:9px 14px; white-space:nowrap }
+button.go { background:var(--main); border-color:var(--main); color:var(--bg); font-weight:600 }
+button:disabled { opacity:.5; cursor:default }
+:focus-visible { outline:2px solid var(--main); outline-offset:2px }
+label { display:block; margin:16px 0 4px; font-weight:600 }
+label.check { display:flex; gap:8px; align-items:center; font-weight:400 } label.check input { width:auto }
+.sub { color:var(--sub); font-size:14px; margin:0 0 12px }
+.row { display:flex; gap:12px; align-items:flex-start; padding:12px 0; border-bottom:1px solid var(--line) }
+.row > div { flex:1; min-width:0; white-space:pre-wrap } .row small { color:var(--sub); display:block }
+.err { color:var(--warn); margin:8px 0 } .danger { color:var(--warn) }
+.demo { font-size:14px; background:var(--mine); padding:6px 12px; border-radius:0 0 10px 10px }
+section.block { margin-top:36px }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="demo" id="demo" hidden>데모 모드: 정해진 가짜 답변이 나와요.</div>
+  <header><h1>옆자리</h1>
+    <nav id="nav" hidden>
+      <button data-page="talk">대화</button><button data-page="rewrite">말투 바꾸기</button><button data-page="mine">내 정보</button>
+    </nav>
+  </header>
+  <main>
+    <div class="page" id="hello" hidden>
+      <h2>반가워요. 옆자리 AI 선배예요.</h2>
+      <p class="sub">물어보기 애매한 것, 말 꺼내기 어려운 것, 그냥 힘든 날 얘기도 괜찮아요.</p>
+      <form id="join"></form>
+    </div>
+    <div class="page" id="talk" hidden>
+      <div id="log" aria-live="polite"></div>
+      <div class="err" id="talkErr" role="alert"></div>
+      <form class="send" id="send">
+        <textarea id="text" rows="2" maxlength="4000" aria-label="메시지" placeholder="오늘 애매했던 일, 편하게 적어보세요"></textarea>
+        <button class="go">보내기</button>
+      </form>
+    </div>
+    <div class="page" id="rewrite" hidden>
+      <h2>말투 바꾸기</h2>
+      <p class="sub">속마음 그대로 적어보세요. 여기 적은 말은 저장하지 않아요.</p>
+      <form id="rw">
+        <label for="to">받는 사람</label>
+        <select id="to"><option>팀장님</option><option>사수나 선배</option><option>동료</option><option>다른 팀</option><option>외부 거래처</option></select>
+        <label for="raw">하고 싶은 말</label>
+        <textarea id="raw" rows="3" maxlength="2000" required placeholder="예: 이번 주엔 못 하겠는데요"></textarea>
+        <p><button class="go">바꿔보기</button></p>
+      </form>
+      <div class="err" id="rwErr" role="alert"></div>
+      <div id="rwOut" aria-live="polite"></div>
+    </div>
+    <div class="page" id="mine" hidden>
+      <h2>기억하고 있는 이야기</h2>
+      <p class="sub">나중에 안부를 물으려고 적어둔 것들이에요. 지우면 다시 꺼내지 않아요. 단, 최근 대화에 남은 내용은 이어질 수 있어요.</p>
+      <div id="notes"></div>
+      <section class="block"><h2>내 소개</h2><form id="edit"></form></section>
+      <section class="block"><h2>사람의 도움이 필요할 때</h2>
+        <div class="row"><div>자살예방상담전화<small>24시간. 당장 위험하면 119</small></div><a href="tel:109">109</a></div>
+        <div class="row"><div>정신건강 상담전화<small>오래 힘들거나 잠을 못 잘 때</small></div><a href="tel:15770199">1577-0199</a></div>
+        <div class="row"><div>고용노동부 상담<small>괴롭힘, 임금, 근로계약</small></div><a href="tel:1350">1350</a></div>
+      </section>
+      <section class="block"><h2>내 기록</h2>
+        <p class="sub">대화와 기억은 이 컴퓨터에만 저장되고, 답변도 이 컴퓨터 안의 AI가 만들어요.</p>
+        <button class="danger" id="wipe">모두 지우기</button>
+      </section>
+    </div>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e };
+let state;
+
+async function api(method, path, body) {
+  let r;
+  try { r = await fetch(path, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body && JSON.stringify(body) }) }
+  catch { throw Error("서버에 연결하지 못했어요. 앱이 켜져 있는지 확인해주세요.") }
+  if (!r.ok) { const d = (await r.json().catch(() => ({}))).detail; throw Error(typeof d === "string" ? d : "입력한 내용을 다시 확인해주세요.") }
+  return r;
+}
+const json = (...a) => api(...a).then(r => r.json());
+
+function show(page) {
+  for (const p of ["hello", "talk", "rewrite", "mine"]) $(p).hidden = p !== page;
+  $("nav").hidden = page === "hello";
+  document.querySelectorAll("nav button").forEach(b => b.dataset.page === page ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+  if (page === "talk") { $("log").scrollTop = 1e9; $("text").focus() }
+}
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => show(b.dataset.page));
+
+function profileForm(form, p, button, done) {
+  const n = new Date(), today = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`;
+  const field = (key, label, value, attrs) => {
+    const l = el("label", "", label), i = Object.assign(el("input"), attrs); i.name = key; i.value = value; i.id = form.id + key; l.htmlFor = i.id; form.append(l, i);
+  };
+  form.replaceChildren();
+  field("nickname", "뭐라고 부를까요?", p?.nickname ?? "", { required: true, maxLength: 20 });
+  field("job", "어떤 일을 해요? (선택)", p?.job ?? "", { maxLength: 50, placeholder: "예: 마케팅, 백엔드 개발" });
+  field("start_date", "입사일", p?.start_date ?? today, { type: "date", required: true });
+  const c = el("label", "check"), box = Object.assign(el("input"), { type: "checkbox", name: "memory_on", checked: p?.memory_on ?? true });
+  c.append(box, "대화에서 들은 일을 기억했다가 안부 묻기");
+  const err = el("div", "err"); err.setAttribute("role", "alert");
+  const go = el("button", "go", button), line = el("p"); line.append(go);
+  form.append(c, err, line);
+  form.onsubmit = async e => {
+    e.preventDefault(); go.disabled = true; err.textContent = "";
+    try {
+      state.profile = await json("PUT", "/api/profile", { nickname: form.nickname.value, job: form.job.value, start_date: form.start_date.value, memory_on: box.checked });
+      await done(go);
+    } catch (x) { err.textContent = x.message }
+    go.disabled = false;
+  };
+}
+
+function bubble(role, text) { const b = el("div", "msg " + role, text); $("log").append(b); $("log").scrollTop = 1e9; return b }
+function drawNotes() {
+  $("notes").replaceChildren(...state.notes.map(n => {
+    const row = el("div", "row"), body = el("div", "", n.text), del = el("button", "", "지우기");
+    if (n.follow_up_on && !n.asked) body.append(el("small", "", n.follow_up_on + " 이후에 안부를 물어볼게요"));
+    del.onclick = async () => { del.disabled = true; try { state.notes = (await json("DELETE", "/api/notes/" + n.id)).notes; drawNotes() } catch (x) { del.disabled = false; alert(x.message) } };
+    row.append(body, del); return row;
+  }));
+  if (!state.notes.length) $("notes").append(el("p", "sub", "아직 없어요."));
+}
+
+async function enter() {
+  const { messages } = await json("POST", "/api/greet");
+  $("log").replaceChildren(); messages.forEach(m => bubble(m.role, m.text));
+  drawNotes();
+  profileForm($("edit"), state.profile, "저장", go => { go.textContent = "저장했어요"; setTimeout(() => go.textContent = "저장", 1500) });
+  show("talk");
+}
+
+$("text").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("send").requestSubmit() } };
+$("send").onsubmit = async e => {
+  e.preventDefault();
+  const text = $("text").value.trim(), btn = e.target.querySelector("button");
+  if (!text || btn.disabled) return;
+  btn.disabled = true; $("text").value = ""; $("talkErr").textContent = "";
+  const mine = bubble("user", text), reply = bubble("assistant wait", "생각하는 중...");
+  let started = false, finished = false;
+  const onLine = d => {
+    if (d.type === "text") {
+      if (!started) { reply.textContent = ""; reply.classList.remove("wait"); started = true }
+      const near = $("log").scrollHeight - $("log").scrollTop - $("log").clientHeight < 80;
+      reply.textContent += d.text; if (near) $("log").scrollTop = 1e9;
+    } else if (d.type === "error") throw Error(d.message);
+    else if (d.type === "done") { finished = true; btn.disabled = false }
+    else if (d.type === "notes") {
+      state.notes = d.notes; drawNotes();
+      d.added.forEach(t => reply.after(el("div", "memo", "기억해둘게요: " + t))); $("log").scrollTop = 1e9;
+    }
+  };
+  try {
+    const rd = (await api("POST", "/api/chat", { text })).body.pipeThrough(new TextDecoderStream()).getReader();
+    for (let buf = "";;) {
+      const { value, done } = await rd.read(); if (done) break;
+      const lines = (buf + value).split("\n"); buf = lines.pop();
+      lines.forEach(l => onLine(JSON.parse(l)));
+    }
+    if (!finished) throw Error("답변이 중간에 끊겼어요. 다시 보내주세요.");
+  } catch (x) {
+    if (!finished) { mine.remove(); reply.remove(); if (!$("text").value) $("text").value = text; $("talkErr").textContent = x.message; btn.disabled = false }
+  }
+};
+
+$("rw").onsubmit = async e => {
+  e.preventDefault();
+  const btn = e.target.querySelector("button"); btn.disabled = true; btn.textContent = "바꾸는 중..."; $("rwErr").textContent = "";
+  try {
+    const r = await json("POST", "/api/rewrite", { to: $("to").value, text: $("raw").value });
+    $("rwOut").replaceChildren(...[["부드럽게", r.soft], ["분명하게", r.clear], ["짧게", r.short]].map(([name, t]) => {
+      const row = el("div", "row"), body = el("div"), copy = el("button", "", "복사");
+      body.append(el("small", "", name), t);
+      copy.onclick = async () => { try { await navigator.clipboard.writeText(t); copy.textContent = "복사했어요" } catch { copy.textContent = "복사 실패" } setTimeout(() => copy.textContent = "복사", 1500) };
+      row.append(body, copy); return row;
+    }), el("p", "sub", r.tip));
+  } catch (x) { $("rwErr").textContent = x.message }
+  btn.disabled = false; btn.textContent = "바꿔보기";
+};
+
+$("wipe").onclick = async () => {
+  if (!confirm("대화, 기억, 내 소개를 모두 지울까요? 되돌릴 수 없어요.")) return;
+  try { await api("DELETE", "/api/everything"); location.reload() } catch (x) { alert(x.message) }
+};
+
+(async () => {
+  try {
+    state = await json("GET", "/api/state"); $("demo").hidden = !state.demo;
+    if (state.profile) await enter(); else { profileForm($("join"), null, "시작하기", enter); show("hello") }
+  } catch (x) { document.querySelector("main").replaceChildren(el("p", "err", x.message)) }
+})();
+</script>
+</body>
+</html>
