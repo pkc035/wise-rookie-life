@@ -2,6 +2,7 @@ import asyncio
 
 import pytest
 
+from scripts.collect_laws import parse_articles
 from scripts.collect_manual import pages
 from search import MeaningSearch, WordSearch, grams, load
 
@@ -12,7 +13,7 @@ def engine():
 
 
 def test_loads_every_article_and_page_with_its_source(engine):
-    assert len({(p.source, p.section) for p in engine.passages}) == len(engine.passages) == 508
+    assert len({(p.source, p.section) for p in engine.passages}) == len(engine.passages) == 507
     assert all(p.text and p.version and p.url.startswith("https://") for p in engine.passages)
     cites = {p.cite for p in engine.passages}
     assert "근로기준법 제60조(연차 유급휴가)" in cites
@@ -57,3 +58,16 @@ def test_meaning_search_orders_by_closeness_and_reuses_saved_vectors(engine, tmp
     assert calls == [2, 1, 1]  # 두 번째에는 질문만 계산한다
     asyncio.run(run(passages, "other"))
     assert calls == [2, 1, 1, 2, 1]  # 모델이 바뀌면 다시 만든다
+
+
+def test_expired_clauses_are_not_used_as_evidence(engine):
+    page = "<br>".join(["제1조(가) ① 남는다.", "② 끝났다.", "1. 끝난 조건", "③ 남는다.",
+                        "[제1조제2항의 개정규정은 2022년 12월 31일까지 유효함]",
+                        "제2조(나) 모두 끝났다.", "[제2조의 개정규정은 2007년 6월 30일까지 유효함]",
+                        "제3조(다) 아직이다.", "[제3조의 개정규정은 2999년 1월 1일까지 유효함]"])
+    found = {n: t for n, _, t in parse_articles(page)}
+    assert set(found) == {"제1조", "제3조"}
+    assert "끝난 조건" not in found["제1조"] and "③ 남는다." in found["제1조"]
+    texts = {(p.source, p.section): p.text for p in engine.passages}
+    assert "8시간을 초과하지 아니하는" not in texts["근로기준법", "제53조"]
+    assert ("근로기준법", "제16조") not in texts

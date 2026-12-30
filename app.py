@@ -11,6 +11,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 import prompts
 import safety
+from answer import Library, answer, without_sources
 from llm import MODEL, Demo, LLMError, Ollama
 from store import Store
 
@@ -39,10 +40,11 @@ class RewriteIn(BaseModel):
 def history_for_api(messages: list[dict]) -> list[dict]:
     out, size = [], 0
     for m in reversed(messages):
-        size += len(m["text"])
+        text = without_sources(m["text"])
+        size += len(text)
         if size > HISTORY_CHARS:
             break
-        out.insert(0, {"role": m["role"], "content": m["text"]})
+        out.insert(0, {"role": m["role"], "content": text})
     if out and out[0]["role"] == "assistant":  # 첫 메시지는 user여야 한다
         out.insert(0, {"role": "user", "content": "(대화를 이어가요)"})
     return out
@@ -50,6 +52,7 @@ def history_for_api(messages: list[dict]) -> list[dict]:
 
 def create_app(store: Store, llm) -> FastAPI:
     app = FastAPI(title="옆자리")
+    library = Library(llm)
     # 다른 사이트가 이 로컬 서버를 읽지 못하게 한다
     app.add_middleware(
         TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"]
@@ -93,13 +96,7 @@ def create_app(store: Store, llm) -> FastAPI:
         if not text:
             raise HTTPException(422, "내용을 적어주세요.")
         notes = store.notes()
-        past = store.messages(HISTORY)
-        messages = history_for_api(past) + [{"role": "user", "content": text}]
-        kind = safety.concern(text)
-        # 무거운 이야기 뒤의 짧은 대답에도 조심스러운 태도를 이어간다
-        recent = [m["text"] for m in past if m["role"] == "user"][-2:]
-        mood = kind or safety.concern("\n".join(recent))
-        system = safety.INSTRUCTIONS.get(mood) or prompts.chat_system(profile, notes, today)
+        past = history_for_api(store.messages(HISTORY))
 
         def line(**data) -> str:
             return json.dumps(data, ensure_ascii=False) + "\n"
@@ -107,9 +104,10 @@ def create_app(store: Store, llm) -> FastAPI:
         async def run():
             parts = []
             try:
-                async for piece in llm.chat(system, messages):
-                    parts.append(piece)
-                    yield line(type="text", text=piece)
+                async for type_, piece in answer(llm, library, profile, notes, today, text, past):
+                    if type_ == "text":
+                        parts.append(piece)
+                    yield line(type=type_, text=piece)
             except LLMError as e:
                 yield line(type="error", message=str(e))
                 return
@@ -117,9 +115,6 @@ def create_app(store: Store, llm) -> FastAPI:
             if not reply:
                 yield line(type="error", message="빈 답변이 왔어요. 다시 보내주세요.")
                 return
-            if help_text := safety.missing_help(kind, reply):
-                reply += help_text
-                yield line(type="text", text=help_text)
             if not store.profile():  # 답을 쓰는 사이 전체 삭제됐으면 남기지 않는다
                 return
             store.add_messages(("user", text), ("assistant", reply))

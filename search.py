@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).parent
+CACHE = ROOT / "data" / "vectors.npz"
 K1, B = 1.5, 0.75
 
 
@@ -79,7 +80,7 @@ class MeaningSearch:
         self.passages, self.vectors, self.embed = passages, vectors, embed
 
     @classmethod
-    async def build(cls, passages: list[Passage], embed, model: str, cache: Path = ROOT / "data" / "vectors.npz"):
+    async def build(cls, passages: list[Passage], embed, model: str, cache: Path = CACHE):
         """처음 한 번만 오래 걸린다. 자료나 모델이 바뀌면 다시 만든다."""
         texts = [f"{p.cite}\n{p.text}" for p in passages]
         key = hashlib.sha256("\0".join([model, *texts]).encode()).hexdigest()

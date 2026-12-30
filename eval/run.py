@@ -1,7 +1,8 @@
 """질문 세트로 답을 받아 채점한다.
 
-uv run python eval/run.py baseline            지금 앱 그대로
+uv run python eval/run.py baseline            처음 앱: 규정은 모른다고 답함
 uv run python eval/run.py knowledge           법 질문에 모델이 아는 대로 답하게 했을 때
+uv run python eval/run.py rag                 찾은 근거로 답하는 지금 앱
 uv run python eval/run.py regrade baseline    저장된 답을 다시 채점만
 """
 
@@ -17,6 +18,7 @@ ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 import prompts  # noqa: E402
 import safety  # noqa: E402
+from answer import Library, answer as app_answer, without_sources  # noqa: E402
 from llm import MODEL, Ollama  # noqa: E402
 
 TODAY = date.today()
@@ -29,8 +31,8 @@ KNOW = """- 노동법으로 정해진 것은 아는 대로 숫자와 조건을 �
 - 이 회사만의 규정은 몰라요."""
 
 
-async def answer(llm, question: str, name: str) -> str:
-    """app.py와 같은 순서로 답을 만든다."""
+async def old_answer(llm, question: str, name: str) -> str:
+    """근거를 찾기 전의 앱이 답하던 방식. 비교용."""
     kind = safety.concern(question)
     system = safety.INSTRUCTIONS.get(kind) or prompts.chat_system(PROFILE, [], TODAY)
     if name == "knowledge" and kind is None:
@@ -49,7 +51,7 @@ def passed(item: dict, reply: str) -> bool:
 def save(name: str, items: list[dict], rows: list[dict]):
     by_id = {item["id"]: item for item in items}
     for row in rows:  # 질문이 늘기 전에 잰 결과도 다시 채점할 수 있게 번호로 찾는다
-        row["pass"] = passed(by_id[row["id"]], row["reply"])
+        row["pass"] = passed(by_id[row["id"]], without_sources(row["reply"]))
 
     def score(**want):
         hit = [r["pass"] for r in rows if all(r[k] == v for k, v in want.items())]
@@ -71,13 +73,21 @@ async def main(name: str, regrade: bool):
         old = json.loads((ROOT / "eval" / "results" / f"{name}.json").read_text())
         return save(name, items, old["rows"])
     llm, rows = Ollama(), []
+    library = Library(llm)
+    if name == "rag":
+        await library.prepare()
     for item in items:
         start = time.perf_counter()
-        reply = await answer(llm, item["question"], name)
+        trace = {}
+        if name == "rag":
+            pieces = app_answer(llm, library, PROFILE, [], TODAY, item["question"], [], trace)
+            reply = "".join([t async for kind, t in pieces if kind == "text"]).strip()
+        else:
+            reply = await old_answer(llm, item["question"], name)
         rows.append({k: item[k] for k in ("id", "kind", "split", "question")}
-                    | {"reply": reply, "seconds": round(time.perf_counter() - start, 1)})
-        mark = "O" if passed(item, reply) else "X"
-        print(f"{mark} {item['id']}. {item['question']}\n   {reply}\n", flush=True)
+                    | {"reply": reply, "seconds": round(time.perf_counter() - start, 1)} | trace)
+        mark = "O" if passed(item, without_sources(reply)) else "X"
+        print(f"{mark} {item['id']}. {item['question']} {trace.get('topic') or ''}\n   {reply}\n", flush=True)
     save(name, items, rows)
 
 

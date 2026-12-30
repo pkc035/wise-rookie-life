@@ -5,6 +5,7 @@ import json
 import re
 from collections.abc import AsyncIterator
 from datetime import date, timedelta
+from typing import Literal
 
 import httpx
 from pydantic import BaseModel, ValidationError
@@ -15,6 +16,7 @@ import safety
 MODEL = "gemma4:12b"
 EMBED_MODEL = "bge-m3"  # 뜻이 비슷한 글을 찾는 검색용 모델
 URL = "http://127.0.0.1:11434"
+OPTIONS = {"num_ctx": 16384, "num_predict": 2048}
 
 
 class LLMError(Exception):
@@ -38,6 +40,11 @@ class Found(BaseModel):
 
 class Notes(BaseModel):
     notes: list[Found]
+
+
+class Topic(BaseModel):
+    kind: Literal["law", "company", "talk"]
+    legal_words: str
 
 
 class Rewrite(BaseModel):
@@ -70,7 +77,7 @@ class Ollama:
             "stream": True,
             "think": False,
             "keep_alive": "5m",  # 쓰는 동안 캐시가 계속 커져서, 쉬면 바로 비운다
-            "options": {"num_ctx": 16384, "num_predict": 2048},
+            "options": OPTIONS,
             **extra,
         }
         reason = None
@@ -117,13 +124,19 @@ class Ollama:
             raise LLMError("근거를 찾다가 Ollama에 문제가 생겼어요. 다시 보내주세요.") from e
         return out
 
-    async def _parse(self, system: str, content: str, shape: type[BaseModel]):
+    async def _parse(self, system: str, content: str, shape: type[BaseModel], **options):
         messages = [{"role": "user", "content": content}]
-        parts = [t async for t in self._stream(system, messages, format=shape.model_json_schema())]
+        parts = [t async for t in self._stream(system, messages, options=OPTIONS | options, format=shape.model_json_schema())]
         try:
             return shape.model_validate_json("".join(parts))
         except ValidationError as e:
             raise LLMError("답변 형식이 맞지 않았어요. 다시 시도해주세요.") from e
+
+    async def sort(self, text: str, past: list[dict]) -> Topic:
+        """어떤 이야기인지 나누고, 법 질문이면 검색할 말을 고른다."""
+        before = "\n".join(f"{'신입' if m['role'] == 'user' else '선배'}: {m['content'][:300]}" for m in past)
+        content = (f"앞 대화 (참고용)\n{before}\n\n" if before else "") + f"마지막 메시지\n{text}"
+        return await self._parse(prompts.SORT_SYSTEM, content, Topic, temperature=0)  # 같은 질문은 늘 같은 근거를 찾게
 
     async def extract(self, text: str, known: list[dict], today: date) -> list[Note]:
         """사용자가 쓴 말만 본다. AI의 답을 같이 주면 조언을 사실로 기억한다."""
@@ -161,6 +174,9 @@ class Demo:
         for word in reply.split(" "):
             await asyncio.sleep(0.02)
             yield word + " "
+
+    async def sort(self, text, past):
+        return Topic(kind="talk", legal_words="")
 
     async def extract(self, text, known, today):
         if "발표" not in text or known:

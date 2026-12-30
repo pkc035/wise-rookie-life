@@ -171,7 +171,8 @@ $("send").onsubmit = async e => {
       if (!started) { reply.textContent = ""; reply.classList.remove("wait"); started = true }
       const near = $("log").scrollHeight - $("log").scrollTop - $("log").clientHeight < 80;
       reply.textContent += d.text; if (near) $("log").scrollTop = 1e9;
-    } else if (d.type === "error") throw Error(d.message);
+    } else if (d.type === "status") { if (!started) reply.textContent = d.text }
+    else if (d.type === "error") throw Error(d.message);
     else if (d.type === "done") { finished = true; btn.disabled = false }
     else if (d.type === "notes") {
       state.notes = d.notes; drawNotes();
