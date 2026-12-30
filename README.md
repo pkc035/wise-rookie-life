@@ -31,6 +31,7 @@ flowchart TB
 | `check.py` | 답의 숫자와 조항을 근거와 대조 |
 | `safety.py` | 자해, 괴롭힘 같은 무거운 이야기 구분 |
 | `prompts.py`, `llm.py` | AI에게 주는 지시문과 Ollama 호출 |
+| `Dockerfile`, `compose.yaml` | 앱을 컨테이너로 켜는 설정. `compose.gpu.yaml`은 리눅스 GPU용 |
 | `store.py` | 대화와 기억 저장 |
 | `eval/` | 질문 40개와 채점 결과 |
 
