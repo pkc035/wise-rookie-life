@@ -127,3 +127,10 @@ def test_only_possible_questions_are_sorted(tmp_path, text, sorts):
     llm = Fake("talk", ["네."])
     run(llm, text, tmp_path)
     assert llm.sorted == sorts
+
+
+def test_conditions_are_checked_right_after_the_question(tmp_path):
+    llm = Fake()
+    past = [{"role": "user", "content": "입사 두 달이에요"}, {"role": "assistant", "content": "네."}]
+    run(llm, "연차는 며칠이에요?", tmp_path, past)
+    assert llm.messages == [*past, {"role": "user", "content": "연차는 며칠이에요?" + prompts.CONDITIONS}]

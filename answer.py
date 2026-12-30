@@ -111,11 +111,12 @@ def build(llm, library: Library):
 
     async def write(s: State):
         send, used, parts = get_stream_writer(), [], []
-        messages = [*s["past"], {"role": "user", "content": s["text"]}][-5:]
+        question = s["text"] + prompts.CONDITIONS
         if s["tries"]:
             send(("reset", "근거와 다른 부분이 있어 다시 쓰는 중..."))
             # 틀린 답을 보여주고 고치게 하면 숫자만 빼고 틀린 결론은 그대로 두곤 해서, 주의할 점만 알려준다
-            messages[-1] = {"role": "user", "content": s["text"] + prompts.caution(s["problems"])}
+            question += prompts.caution(s["problems"])
+        messages = [*s["past"], {"role": "user", "content": question}][-5:]
 
         system = prompts.law_system(s["passages"], careful=s["mood"] == "harassment")
         async for piece in hide_marks(llm.chat(system, messages), used):
