@@ -1,0 +1,7 @@
+*
+!*.py
+!pyproject.toml
+!uv.lock
+!static
+!laws
+!manual

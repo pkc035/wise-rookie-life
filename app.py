@@ -21,7 +21,7 @@ from store import Store
 ROOT = Path(__file__).parent
 HISTORY = 40  # AI에게 보내는 최근 메시지 수
 HISTORY_CHARS = 8000  # 모델의 문맥 길이를 넘기지 않게 하는 글자 수 한도
-log = logging.getLogger("yeopjari")
+log = logging.getLogger("rookie")
 
 
 class ProfileIn(BaseModel):
@@ -76,7 +76,7 @@ def for_screen(message: dict) -> dict:
 
 
 def create_app(store: Store, llm) -> FastAPI:
-    app = FastAPI(title="옆자리")
+    app = FastAPI(title="슬기로운 신입생활")
     graph = build(llm, Library(llm))
     # 다른 사이트가 이 로컬 서버를 읽지 못하게 한다
     app.add_middleware(
@@ -196,7 +196,7 @@ def create_app(store: Store, llm) -> FastAPI:
 
 
 def main_app() -> FastAPI:
-    demo = os.environ.get("YEOPJARI_DEMO") == "1"
+    demo = os.environ.get("ROOKIE_DEMO") == "1"
     # 데모 대화가 진짜 기록과 섞이지 않게 파일을 나눈다
-    return create_app(Store(ROOT / "data" / ("demo.db" if demo else "yeopjari.db")),
-                      Demo() if demo else Ollama(os.environ.get("YEOPJARI_MODEL", MODEL)))
+    return create_app(Store(ROOT / "data" / ("demo.db" if demo else "chat.db")),
+                      Demo() if demo else Ollama(os.environ.get("ROOKIE_MODEL", MODEL)))

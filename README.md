@@ -1,4 +1,4 @@
-# 옆자리
+# 슬기로운 신입생활
 
 회사에 막 들어온 사람을 챙겨주는 옆자리 선배 AI입니다. 어느 회사에 다니든 쓸 수 있는 개인 프로젝트입니다.
 
@@ -34,25 +34,73 @@ flowchart TB
 | `store.py` | 대화와 기억 저장 |
 | `eval/` | 질문 40개와 채점 결과 |
 
-## 실행
+## 설치와 실행
 
-[uv](https://docs.astral.sh/uv/)와 Ollama가 필요합니다. 기본 모델 `gemma4:12b`는 약 8GB이고, 메모리는 16GB 이상을 권합니다.
+답을 만드는 AI(`gemma4:12b`, 약 8GB)와 검색용 AI(`bge-m3`, 약 1.2GB)를 내 컴퓨터에 받습니다. 메모리는 16GB 이상을 권합니다. 애플 실리콘 맥에서 확인했습니다.
+
+### 1. 코드 받기
 
 ```bash
-brew install ollama
-ollama serve              # 켜둔 채로 다른 터미널에서 계속
+git clone https://github.com/pkc035/wise-rookie-life.git
+cd wise-rookie-life
+```
+
+### 2. Ollama와 모델 받기
+
+```bash
+brew install ollama       # 윈도우와 리눅스는 https://ollama.com/download
+ollama serve              # 켜둔 채로 새 터미널에서 계속. 이미 켜져 있다고 나오면 넘어갑니다
 ollama pull gemma4:12b
 ollama pull bge-m3
+```
+
+### 3. 앱 켜기
+
+둘 중 하나를 고르고 http://localhost:8010 을 엽니다.
+
+**Docker로 켜기.** Python을 설치하지 않아도 됩니다.
+
+```bash
+docker compose up -d --build
+docker compose down       # 끄기. 대화는 남고, -v를 붙이면 대화까지 지웁니다
+```
+
+**직접 켜기.** [uv](https://docs.astral.sh/uv/getting-started/installation/)가 Python과 패키지를 알아서 설치합니다.
+
+```bash
+brew install uv           # 윈도우와 리눅스는 위 링크
 uv run uvicorn app:main_app --factory --port 8010
 ```
 
-http://localhost:8010 을 엽니다. 다른 모델은 `YEOPJARI_MODEL=gemma4:e4b`처럼 고릅니다.
+두 방법은 대화를 따로 저장합니다. 첫 법 질문은 법령과 매뉴얼을 정리하느라 1분쯤 걸리고, 다음부터는 보통 10~25초입니다.
 
-화면만 볼 때는 가짜 답변이 나오는 데모 모드를 씁니다. Ollama가 없어도 됩니다.
+### Docker에 앱만 넣은 이유
+
+맥의 Docker는 GPU를 쓰지 못해서 AI까지 넣으면 답이 많이 느려집니다. 그래서 앱만 컨테이너로 켜고 AI는 컴퓨터에 설치한 Ollama를 씁니다.
+
+리눅스에서는 컨테이너가 컴퓨터의 Ollama에 바로 연결되지 않습니다. 직접 켜거나, 엔비디아 GPU와 [Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)이 있으면 Ollama까지 컨테이너로 켭니다. 이 방법은 설정 문법만 확인했고 실제로 켜보지는 못했습니다.
 
 ```bash
-YEOPJARI_DEMO=1 uv run uvicorn app:main_app --factory --port 8010
+docker compose -f compose.yaml -f compose.gpu.yaml up -d --build
+docker compose -f compose.yaml -f compose.gpu.yaml exec ollama ollama pull gemma4:12b
+docker compose -f compose.yaml -f compose.gpu.yaml exec ollama ollama pull bge-m3
 ```
+
+### 바꿀 수 있는 것
+
+| 환경 변수 | 뜻 | 기본값 |
+|---|---|---|
+| `ROOKIE_DEMO` | `1`이면 가짜 답변으로 화면만 봅니다. Ollama가 없어도 됩니다 | `0` |
+| `ROOKIE_MODEL` | 답을 만드는 모델. 미리 `ollama pull`로 받아야 합니다 | `gemma4:12b` |
+| `ROOKIE_PORT` | Docker로 켤 때 여는 포트 | `8010` |
+| `OLLAMA_URL` | 직접 켤 때 Ollama의 주소 | `http://127.0.0.1:11434` |
+
+```bash
+ROOKIE_DEMO=1 docker compose up -d --build                              # Docker
+ROOKIE_DEMO=1 uv run uvicorn app:main_app --factory --port 8010         # 직접
+```
+
+### 메모리와 속도
 
 메모리는 9~10GB에서 시작해 대화가 길어질수록 늘어납니다. 5분 동안 쓰지 않으면 비워지고, 바로 비우려면 `ollama stop gemma4:12b`를 실행합니다. 비운 뒤 첫 답변은 몇 초 더 걸립니다.
 

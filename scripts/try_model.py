@@ -37,7 +37,7 @@ REWRITES = [("팀장님", "이번 주엔 못 하겠는데요"), ("다른 팀", "
 
 
 async def main(kind: str, picks: list[str]):
-    llm = Ollama(os.environ.get("YEOPJARI_MODEL", MODEL))
+    llm = Ollama(os.environ.get("ROOKIE_MODEL", MODEL))
     items = {"chat": CHATS, "memory": MEMORIES, "rewrite": REWRITES}[kind]
     for i in map(int, picks) if picks else range(len(items)):
         item, start, first = items[i], time.perf_counter(), None

@@ -1,0 +1,19 @@
+# 앱만 컨테이너로 켜고, AI는 컴퓨터에 설치한 Ollama를 쓴다.
+# 맥의 Docker는 GPU를 쓰지 못해서 Ollama까지 넣으면 많이 느려진다.
+name: wise-rookie-life
+
+services:
+  app:
+    build: .
+    ports:
+      # 로그인이 없는 앱이라 이 컴퓨터에서만 열리게 한다
+      - "127.0.0.1:${ROOKIE_PORT:-8010}:8010"
+    environment:
+      OLLAMA_URL: http://host.docker.internal:11434
+      ROOKIE_MODEL: ${ROOKIE_MODEL:-gemma4:12b}
+      ROOKIE_DEMO: ${ROOKIE_DEMO:-0}
+    volumes:
+      - data:/app/data
+
+volumes:
+  data:

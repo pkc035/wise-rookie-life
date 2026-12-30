@@ -1,7 +1,8 @@
-"""로컬 Ollama 호출. YEOPJARI_DEMO=1이면 정해진 가짜 응답을 준다."""
+"""로컬 Ollama 호출. ROOKIE_DEMO=1이면 정해진 가짜 응답을 준다."""
 
 import asyncio
 import json
+import os
 import re
 from collections.abc import AsyncIterator
 from datetime import date, timedelta
@@ -15,7 +16,7 @@ import safety
 
 MODEL = "gemma4:12b"
 EMBED_MODEL = "bge-m3"  # 뜻이 비슷한 글을 찾는 검색용 모델
-URL = "http://127.0.0.1:11434"
+URL = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")  # Docker에서는 컨테이너 밖의 Ollama를 가리킨다
 OPTIONS = {"num_ctx": 16384, "num_predict": 2048}
 
 
