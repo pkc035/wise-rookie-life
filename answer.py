@@ -56,6 +56,13 @@ def source_line(passages: list[Passage], used: list[int]) -> str:
     return SOURCES + " / ".join(f"{p.cite}, {p.version}" for p in cited) if cited else ""
 
 
+def split_sources(text: str) -> tuple[str, list[tuple[str, str]]]:
+    """답을 본문과 (출처 이름, 시행일이나 발행일)로 나눈다. source_line이 만든 줄이 아니면 그대로 둔다."""
+    body, found, tail = text.rpartition(SOURCES)
+    items = [re.fullmatch(r"(.+?), ((?:시행일|발행): .+)", x) for x in tail.split(" / ")]
+    return (body, [(m[1], m[2]) for m in items]) if found and all(items) else (text, [])
+
+
 def without_sources(text: str) -> str:
     """지난 답의 출처를 AI에게 다시 보여주면 근거 없이 따라 쓸 수 있다."""
     return text.split(SOURCES)[0]

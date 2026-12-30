@@ -23,6 +23,10 @@ main { flex:1; min-height:0; display:flex; flex-direction:column }
 .msg { max-width:85%; padding:10px 14px; border-radius:14px; white-space:pre-wrap; background:var(--card); align-self:flex-start }
 .msg.user { background:var(--mine); align-self:flex-end }
 .msg.wait { color:var(--sub) }
+.from { margin-top:10px; padding-top:8px; border-top:1px solid var(--line); font-size:14px; white-space:normal }
+.from summary { cursor:pointer; padding:4px 0; color:var(--main) }
+.from .law { white-space:pre-wrap; max-height:320px; overflow-y:auto; margin:4px 0 8px; padding:10px 12px; background:var(--bg); border-radius:10px }
+.from .sub { margin:0 } a { color:var(--main) }
 .memo { font-size:14px; color:var(--sub); align-self:flex-start }
 form.send { display:flex; gap:8px; padding:12px 0 }
 input, textarea, select { width:100%; font:inherit; color:inherit; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 12px }
@@ -139,7 +143,21 @@ function profileForm(form, p, button, done) {
   };
 }
 
-function bubble(role, text) { const b = el("div", "msg " + role, text); $("log").append(b); $("log").scrollTop = 1e9; return b }
+function sourceList(sources) {
+  const box = el("div", "from"); box.append(el("p", "sub", "출처 (누르면 원문이 보여요)"));
+  for (const s of sources) {
+    const one = el("details"), info = el("p", "sub", s.version);
+    one.append(el("summary", "", s.cite), info);
+    if (s.text) {
+      const a = Object.assign(el("a", "", "원문 사이트 열기"), { href: s.url, target: "_blank", rel: "noopener" });
+      info.append(" · ", a); one.append(el("div", "law", s.text));
+    } else info.append(". 답한 뒤에 자료가 바뀌어서 그때의 원문은 보여드릴 수 없어요.");
+    one.ontoggle = () => { if (one.open) one.scrollIntoView({ block: "nearest" }) };
+    box.append(one);
+  }
+  return box;
+}
+function bubble(role, text, sources = []) { const b = el("div", "msg " + role, text); if (sources.length) b.append(sourceList(sources)); $("log").append(b); $("log").scrollTop = 1e9; return b }
 function drawNotes() {
   $("notes").replaceChildren(...state.notes.map(n => {
     const row = el("div", "row"), body = el("div", "", n.text), del = el("button", "", "지우기");
@@ -152,7 +170,7 @@ function drawNotes() {
 
 async function enter() {
   const { messages } = await json("POST", "/api/greet");
-  $("log").replaceChildren(); messages.forEach(m => bubble(m.role, m.text));
+  $("log").replaceChildren(); messages.forEach(m => bubble(m.role, m.text, m.sources));
   drawNotes();
   profileForm($("edit"), state.profile, "저장", go => { go.textContent = "저장했어요"; setTimeout(() => go.textContent = "저장", 1500) });
   show("talk");
@@ -174,7 +192,12 @@ $("send").onsubmit = async e => {
     } else if (d.type === "reset") { reply.textContent = d.text; reply.classList.add("wait"); started = false }
     else if (d.type === "status") { if (!started) reply.textContent = d.text }
     else if (d.type === "error") throw Error(d.message);
-    else if (d.type === "done") { finished = true; btn.disabled = false }
+    else if (d.type === "done") {
+      const near = $("log").scrollHeight - $("log").scrollTop - $("log").clientHeight < 80;
+      finished = true; btn.disabled = false; reply.textContent = d.text;
+      if (d.sources.length) reply.append(sourceList(d.sources));
+      if (near) $("log").scrollTop = 1e9;
+    }
     else if (d.type === "notes") {
       state.notes = d.notes; drawNotes();
       d.added.forEach(t => reply.after(el("div", "memo", "기억해둘게요: " + t))); $("log").scrollTop = 1e9;

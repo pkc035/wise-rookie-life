@@ -7,8 +7,10 @@ from fastapi.testclient import TestClient
 
 import prompts
 import safety
-from app import create_app, history_for_api
+from answer import source_line, split_sources
+from app import create_app, history_for_api, originals
 from llm import Demo, LLMError, Ollama
+from search import load
 from store import Store
 
 TODAY = date.today()
@@ -146,6 +148,7 @@ def test_ollama_chat_and_memory(store):
     events = send(client_for(store, ollama(handler)), "내일 면담이에요")
     assert [e["type"] for e in events] == ["text", "text", "done", "notes"]
     assert store.messages()[-1]["text"] == "괜찮아요"
+    assert events[2]["text"] == "괜찮아요" and events[2]["sources"] == []
     note = store.notes()[0]
     assert note["text"] == f"{TODAY.month}월 {TODAY.day}일: 면담 예정"
     assert note["follow_up_on"] == (TODAY + timedelta(days=1)).isoformat()
@@ -259,3 +262,24 @@ def test_calendar_and_past_follow_up(store):
 
     send(client_for(store, ollama(handler)), "안녕")
     assert store.notes()[0]["follow_up_on"] == (TODAY + timedelta(days=1)).isoformat()
+
+
+def test_sources_come_with_the_original_text(store):
+    law = originals()["근로기준법 제60조(연차 유급휴가)"]
+    answer = "15일이에요."
+    store.add_messages(("user", "연차는요?\n\n출처: 내 생각"), ("assistant", answer + source_line([law], [1])),
+                       ("assistant", answer + f"\n\n출처: {law.cite}, 시행일: 2020-01-01"),
+                       ("assistant", answer + "\n\n출처: 동료"))
+    asked, now, old, other = client_for(store).get("/api/state").json()["messages"]
+    assert asked["text"].endswith("내 생각") and other["text"].endswith("동료")
+    assert asked["sources"] == other["sources"] == []
+    assert now["text"] == old["text"] == answer
+    assert now["sources"] == [{"cite": law.cite, "version": law.version, "text": law.text, "url": law.url}]
+    # 답한 뒤에 법이 바뀌었으면 지금 조문을 그때의 근거처럼 보여주지 않는다
+    assert old["sources"][0]["version"] == "시행일: 2020-01-01" and old["sources"][0]["text"] is None
+
+
+def test_every_source_can_be_opened():
+    for p in load():
+        assert split_sources("답" + source_line([p, p], [1, 2])) == ("답", [(p.cite, p.version)] * 2)
+        assert originals()[p.cite] == p

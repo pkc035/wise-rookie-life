@@ -2,6 +2,7 @@ import json
 import logging
 import os
 from datetime import date
+from functools import cache
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -11,9 +12,10 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 import prompts
 import safety
-from answer import answer, build, full_text, without_sources
+from answer import answer, build, full_text, split_sources, without_sources
 from library import Library
 from llm import MODEL, Demo, LLMError, Ollama
+from search import Passage, load
 from store import Store
 
 ROOT = Path(__file__).parent
@@ -51,6 +53,28 @@ def history_for_api(messages: list[dict]) -> list[dict]:
     return out
 
 
+@cache
+def originals() -> dict[str, Passage]:
+    return {p.cite: p for p in load()}
+
+
+def for_screen(message: dict) -> dict:
+    """답 끝의 출처 줄을 떼어, 눌러서 볼 원문과 함께 준다.
+
+    답한 뒤에 법이 바뀌었으면 그때의 원문이 아니므로 text를 비운다.
+    """
+    if message["role"] != "assistant":
+        return {**message, "sources": []}
+    body, cited = split_sources(message["text"])
+    sources = []
+    for cite, version in cited:
+        p = originals().get(cite)
+        same = p is not None and p.version == version
+        sources.append({"cite": cite, "version": version, "text": p.text if same else None,
+                        "url": p.url if same else None})
+    return {**message, "text": body, "sources": sources}
+
+
 def create_app(store: Store, llm) -> FastAPI:
     app = FastAPI(title="옆자리")
     graph = build(llm, Library(llm))
@@ -72,7 +96,7 @@ def create_app(store: Store, llm) -> FastAPI:
     @app.get("/api/state")
     def state():
         return {"demo": llm.demo, "profile": store.profile(),
-                "messages": store.messages(), "notes": store.notes()}
+                "messages": [for_screen(m) for m in store.messages()], "notes": store.notes()}
 
     @app.put("/api/profile")
     def save_profile(body: ProfileIn):
@@ -89,7 +113,7 @@ def create_app(store: Store, llm) -> FastAPI:
         if store.claim_greeting(today):
             due = store.take_due_note(today) if profile["memory_on"] else None
             store.add_messages(("assistant", prompts.greeting(profile, due, today)))
-        return {"messages": store.messages()}
+        return {"messages": [for_screen(m) for m in store.messages()]}
 
     @app.post("/api/chat")
     def chat(body: ChatIn):
@@ -118,7 +142,7 @@ def create_app(store: Store, llm) -> FastAPI:
             if not store.profile():  # 답을 쓰는 사이 전체 삭제됐으면 남기지 않는다
                 return
             store.add_messages(("user", text), ("assistant", reply))
-            yield line(type="done")
+            yield line(type="done", **for_screen({"role": "assistant", "text": reply}))
 
             if not profile["memory_on"] or safety.too_private(text):
                 return
