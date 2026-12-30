@@ -5,6 +5,7 @@ uv run python scripts/collect_laws.py
 
 import html
 import re
+from datetime import date
 from pathlib import Path
 from urllib.parse import quote
 
@@ -30,6 +31,29 @@ def to_lines(page: str) -> list[str]:
     return [x for x in (re.sub(r"\s+", " ", x).strip() for x in text.split("\n")) if x]
 
 
+def expire(article: list, note: str, today: date):
+    """'2022년 12월 31일까지 유효함' 표시를 반영한다. 끝난 조항은 원문에 남아 있어도 답의 근거로 쓰면 안 된다."""
+    m = re.search(r"(\d{4})년 (\d{1,2})월 (\d{1,2})일까지 유효함", note)
+    if not m or date(int(m[1]), int(m[2]), int(m[3])) >= today:
+        return
+    number, _, body = article
+    gone = f"({m[0].removesuffix('함')}했고 지금은 적용되지 않는다)"
+    if " 중 " in note:  # 조항의 일부만 끝난 경우는 잘라낼 곳을 정할 수 없어 표시만 남긴다
+        body.append(note)
+    elif marks := [chr(0x245F + int(n)) for n in re.findall(rf"{number}제(\d+)항", note)]:
+        kept, skip = [], False
+        for line in body:
+            if re.match(r"[①-⑳]", line):
+                skip = line[0] in marks
+                if skip:
+                    kept.append(f"{line[0]} {gone}")
+            if not skip:
+                kept.append(line)
+        body[:] = kept
+    else:
+        body.clear()
+
+
 def parse_articles(page: str) -> list[tuple[str, str, str]]:
     """(조, 제목, 본문) 목록. 부칙과 개정 이력 표시는 뺀다."""
     articles, current = [], None
@@ -42,6 +66,8 @@ def parse_articles(page: str) -> list[tuple[str, str, str]]:
             current = [m[1], m[2], [m[3]]]
             articles.append(current)
         elif line.startswith("["):  # [시행일], [본조신설] 뒤는 조문이 아니다
+            if current:
+                expire(current, line, date.today())
             current = None
         elif current:
             current[2].append(line)
