@@ -8,6 +8,32 @@
 
 AI는 [Ollama](https://ollama.com)로 내 컴퓨터에서 돌립니다. 무료이고 대화가 밖으로 나가지 않습니다.
 
+## 구조
+
+```mermaid
+flowchart TB
+    subgraph computer["내 컴퓨터 (대화가 밖으로 나가지 않음)"]
+        web["화면<br/>HTML 한 장, JavaScript"] <--> server["서버<br/>Python, FastAPI"]
+        server --> db[("대화와 기억<br/>SQLite")]
+        server --> flow["답변 흐름<br/>LangGraph"]
+        flow --> search["근거 검색<br/>BM25 + 뜻 검색(NumPy)"]
+        search --> laws[("법령 5개<br/>괴롭힘 매뉴얼")]
+        flow --> chat["Ollama<br/>gemma4:12b"]
+        search --> embed["Ollama<br/>bge-m3"]
+    end
+```
+
+| 파일 | 하는 일 |
+|---|---|
+| `app.py`, `static/index.html` | 서버와 화면 |
+| `answer.py` | 메시지 하나에 답하는 흐름. 그림은 [답과 근거 대조](#답과-근거-대조)에 있습니다 |
+| `library.py`, `search.py` | 질문과 관련 있는 조문과 매뉴얼 찾기 |
+| `check.py` | 답의 숫자와 조항을 근거와 대조 |
+| `safety.py` | 자해, 괴롭힘 같은 무거운 이야기 구분 |
+| `prompts.py`, `llm.py` | AI에게 주는 지시문과 Ollama 호출 |
+| `store.py` | 대화와 기억 저장 |
+| `eval/` | 질문 40개와 채점 결과 |
+
 ## 실행
 
 [uv](https://docs.astral.sh/uv/)와 Ollama가 필요합니다. 기본 모델 `gemma4:12b`는 약 8GB이고, 메모리는 16GB 이상을 권합니다.
