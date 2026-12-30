@@ -111,7 +111,7 @@ def build(llm, library: Library):
 
     async def write(s: State):
         send, used, parts = get_stream_writer(), [], []
-        question = s["text"] + prompts.CONDITIONS
+        question = s["text"] + (prompts.CONDITIONS if prompts.PERIOD.search(s["text"]) else "")
         if s["tries"]:
             send(("reset", "근거와 다른 부분이 있어 다시 쓰는 중..."))
             # 틀린 답을 보여주고 고치게 하면 숫자만 빼고 틀린 결론은 그대로 두곤 해서, 주의할 점만 알려준다

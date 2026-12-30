@@ -1,3 +1,4 @@
+import re
 from datetime import date, timedelta
 
 WEEKDAYS = "월화수목금토일"
@@ -105,6 +106,8 @@ def law_system(passages: list, careful: bool) -> str:
 
 
 # 지시문에만 적으면 앞 대화가 있을 때 잊고 조문의 "3개월 이내"만 보고 답해서, 질문 바로 뒤에 붙인다
+# 기간이 없는 질문에도 붙이면 "질문에 기간이 없어서..." 같은 군말을 해서, 기간을 말한 질문에만 붙인다
+PERIOD = re.compile(r"(\d+|한|두|석|세|넉|네|다섯|여섯|일곱|여덟|아홉|열)\s*(년|개월|달|주|일)(?!에)")
 CONDITIONS = "\n\n(먼저 이 질문에 적힌 기간과 자료의 조건을 하나씩 견줘보고, 맞는지 안 맞는지에 따라 답해요.)"
 
 

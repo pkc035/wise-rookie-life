@@ -129,8 +129,9 @@ def test_only_possible_questions_are_sorted(tmp_path, text, sorts):
     assert llm.sorted == sorts
 
 
-def test_conditions_are_checked_right_after_the_question(tmp_path):
-    llm = Fake()
+def test_period_in_the_question_is_checked_against_conditions(tmp_path):
     past = [{"role": "user", "content": "입사 두 달이에요"}, {"role": "assistant", "content": "네."}]
-    run(llm, "연차는 며칠이에요?", tmp_path, past)
-    assert llm.messages == [*past, {"role": "user", "content": "연차는 며칠이에요?" + prompts.CONDITIONS}]
+    for text, added in [("입사 석 달인데 연차는 며칠이에요?", prompts.CONDITIONS), ("연차는 며칠이에요?", "")]:
+        llm = Fake()
+        run(llm, text, tmp_path, past)
+        assert llm.messages == [*past, {"role": "user", "content": text + added}]
