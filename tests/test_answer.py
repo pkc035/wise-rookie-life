@@ -119,3 +119,11 @@ def test_numbers_and_articles_are_compared_with_units(reply, wrong):
 def test_nothing_is_sent_to_langsmith():
     from langsmith.utils import tracing_is_enabled
     assert not tracing_is_enabled()
+
+
+@pytest.mark.parametrize("text, sorts", [("오늘도 출장이라 짜증나요", 0), ("고마워요", 0), ("이거 원래 되나요", 1),
+                                         ("퇴직금 못 받았어요", 1), ("뭐라고 말하죠?", 1)])
+def test_only_possible_questions_are_sorted(tmp_path, text, sorts):
+    llm = Fake("talk", ["네."])
+    run(llm, text, tmp_path)
+    assert llm.sorted == sorts

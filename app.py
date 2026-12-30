@@ -89,6 +89,11 @@ def create_app(store: Store, llm) -> FastAPI:
             raise HTTPException(409, "먼저 자기소개를 해주세요.")
         return profile
 
+    async def read_ahead():
+        if profile := store.profile():
+            await llm.warm(prompts.chat_system(profile, store.notes(), date.today()),
+                           [*history_for_api(store.messages(HISTORY)), {"role": "user", "content": "네"}])
+
     @app.get("/")
     def index():
         return FileResponse(ROOT / "static" / "index.html")
@@ -114,6 +119,14 @@ def create_app(store: Store, llm) -> FastAPI:
             due = store.take_due_note(today) if profile["memory_on"] else None
             store.add_messages(("assistant", prompts.greeting(profile, due, today)))
         return {"messages": [for_screen(m) for m in store.messages()]}
+
+    @app.post("/api/warm")
+    async def warm():
+        """화면을 열거나 쉬었다가 다시 쓰기 시작할 때 부른다."""
+        need_profile()
+        await llm.warm(prompts.SORT_SYSTEM, [{"role": "user", "content": "마지막 메시지\n"}])
+        await read_ahead()
+        return {"ok": True}
 
     @app.post("/api/chat")
     def chat(body: ChatIn):
@@ -158,6 +171,7 @@ def create_app(store: Store, llm) -> FastAPI:
                 for n in found:
                     store.add_note(n.text, n.follow_up_on, n.follow_up_question)
                 yield line(type="notes", added=[n.text for n in found], notes=store.notes())
+                await read_ahead()  # 기억이 지시문에 들어가서 지난 대화를 다시 읽어야 한다
 
         return StreamingResponse(run(), media_type="application/x-ndjson")
 

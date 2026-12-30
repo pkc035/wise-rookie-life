@@ -173,8 +173,13 @@ async function enter() {
   $("log").replaceChildren(); messages.forEach(m => bubble(m.role, m.text, m.sources));
   drawNotes();
   profileForm($("edit"), state.profile, "저장", go => { go.textContent = "저장했어요"; setTimeout(() => go.textContent = "저장", 1500) });
-  show("talk");
+  show("talk"); warm();
 }
+
+// AI는 5분 쉬면 메모리에서 내려간다. 열 때와 쉬었다가 쓰기 시작할 때 미리 깨워 첫 답을 앞당긴다
+let awake = 0;
+function warm() { if (Date.now() - awake > 4 * 60e3) api("POST", "/api/warm").catch(() => {}); awake = Date.now() }
+$("text").oninput = warm;
 
 $("text").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("send").requestSubmit() } };
 $("send").onsubmit = async e => {

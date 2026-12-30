@@ -30,7 +30,8 @@ from search import Passage  # noqa: E402
 TRIES = 2  # 처음 한 번, 고쳐 쓰기 한 번
 QUOTE = 600  # 답 대신 보여줄 원문의 글자 수
 SOURCES = "\n\n출처: "
-ASKING = re.compile(r"\?|나요|까요|는지|은지|인지|궁금|알려|어디|어떻게|언제|얼마")
+ASKING = re.compile(r"\?|(?<![증화물겁신])(?<!가 )나요|까요|는지|은지|인지|궁금|알려|어디|어떻게|언제|얼마")
+LAWISH = re.compile(r"연차|휴가|휴직|수당|월급|급여|임금|시급|퇴직|해고|계약서|근로|노동|휴게|주휴|야근|신고|법")
 MARK = re.compile(r"\s*\[(\d+(?:\s*,\s*\d+)*)\]")
 
 
@@ -94,7 +95,9 @@ def build(llm, library: Library):
         mood = kind or safety.concern("\n".join(recent))
         topic = None
         # 위기에는 검색하느라 늦추지 않고, 묻지 않고 털어놓은 괴롭힘에는 법보다 위로를 먼저 한다
-        if mood is None or (mood == "harassment" and ASKING.search(s["text"])):
+        # 묻는 말도 법에 나올 말도 없는 이야기는 나누지 않고 바로 답한다. 나누는 데 1~3초가 걸린다
+        asking = ASKING.search(s["text"])
+        if asking and mood in (None, "harassment") or mood is None and LAWISH.search(s["text"]):
             try:
                 topic = await llm.sort(s["text"], s["past"][-2:])
             except LLMError:

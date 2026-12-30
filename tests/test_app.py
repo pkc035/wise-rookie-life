@@ -283,3 +283,24 @@ def test_every_source_can_be_opened():
     for p in load():
         assert split_sources("답" + source_line([p, p], [1, 2])) == ("답", [(p.cite, p.version)] * 2)
         assert originals()[p.cite] == p
+
+
+def test_conversation_is_read_ahead(store):
+    seen = []
+
+    class Watch(Demo):
+        async def warm(self, system, messages):
+            seen.append((system, messages))
+
+    c = client_for(store, Watch())
+    store.add_messages(("user", "안녕"), ("assistant", "반가워요"))
+    assert c.post("/api/warm").json() == {"ok": True} and len(seen) == 2
+    assert [m["content"] for m in seen[-1][1]] == ["안녕", "반가워요", "네"]
+    send(c, "내일 발표가 걱정돼요")  # 새 기억이 생기면 바뀐 지시문으로 다시 읽어둔다
+    assert len(seen) == 3 and store.notes()[0]["text"] in seen[-1][0]
+
+
+def test_warm_failure_is_ignored(store):
+    def handler(req):
+        raise httpx.ConnectError("x")
+    assert client_for(store, ollama(handler)).post("/api/warm").status_code == 200

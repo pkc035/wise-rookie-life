@@ -124,6 +124,15 @@ class Ollama:
             raise LLMError("근거를 찾다가 Ollama에 문제가 생겼어요. 다시 보내주세요.") from e
         return out
 
+    async def warm(self, system: str, messages: list[dict]):
+        """답하기 전에 지시문과 지난 대화를 미리 읽혀둔다. 다음 답은 새 메시지만 읽으면 된다."""
+        body = {"model": self.model, "messages": [{"role": "system", "content": system}, *messages],
+                "stream": False, "think": False, "keep_alive": "5m", "options": OPTIONS | {"num_predict": 1}}
+        try:
+            await self._client.post("/api/chat", json=body)
+        except httpx.HTTPError:
+            pass  # 준비하지 못해도 답할 수 있다
+
     async def _parse(self, system: str, content: str, shape: type[BaseModel], **options):
         messages = [{"role": "user", "content": content}]
         parts = [t async for t in self._stream(system, messages, options=OPTIONS | options, format=shape.model_json_schema())]
@@ -136,11 +145,12 @@ class Ollama:
         """어떤 이야기인지 나누고, 법 질문이면 검색할 말을 고른다."""
         before = "\n".join(f"{'신입' if m['role'] == 'user' else '선배'}: {m['content'][:300]}" for m in past)
         content = (f"앞 대화 (참고용)\n{before}\n\n" if before else "") + f"마지막 메시지\n{text}"
-        return await self._parse(prompts.SORT_SYSTEM, content, Topic, temperature=0)  # 같은 질문은 늘 같은 근거를 찾게
+        return await self._parse(prompts.SORT_SYSTEM, content, Topic, temperature=0, num_predict=200)  # 같은 질문은 늘 같은 근거를 찾게
 
     async def extract(self, text: str, known: list[dict], today: date) -> list[Note]:
         """사용자가 쓴 말만 본다. AI의 답을 같이 주면 조언을 사실로 기억한다."""
-        found = await self._parse(prompts.memory_system(known, today), text, Notes)
+        found = await self._parse(prompts.memory_system(known, today), text, Notes,
+                                  num_predict=300)  # 가끔 끝없이 써서 다음 답까지 1분 가까이 막았다
         out = []
         for n in found.notes:
             if not n.text.strip() or n.private or safety.too_private(n.text):
@@ -174,6 +184,9 @@ class Demo:
         for word in reply.split(" "):
             await asyncio.sleep(0.02)
             yield word + " "
+
+    async def warm(self, system, messages):
+        pass
 
     async def sort(self, text, past):
         return Topic(kind="talk", legal_words="")
