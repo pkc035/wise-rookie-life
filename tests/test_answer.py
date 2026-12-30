@@ -4,7 +4,9 @@ from datetime import date
 import pytest
 
 import prompts
-from answer import LIMIT, Library, answer, hide_marks, source_line, without_sources
+from answer import answer, build, full_text, hide_marks, source_line, without_sources
+from check import problems
+from library import LIMIT, Library
 from llm import Demo, LLMError, Topic
 from search import Passage
 
@@ -28,17 +30,18 @@ class Fake(Demo):
         return [[1.0, float("연차" in t), float("회식" in t)] for t in texts]
 
     async def chat(self, system, messages):
-        self.system = system
-        for piece in self.reply:
+        self.system, self.messages = system, messages
+        reply = self.reply.pop(0) if self.reply and isinstance(self.reply[0], list) else self.reply
+        for piece in reply:
             yield piece
 
 
 def run(llm, text, tmp_path, past=()):
     async def go():
         library = Library(llm, [LAW, PAGE], cache=tmp_path / "v.npz")
-        return [x async for x in answer(llm, library, PROFILE, [], TODAY, text, list(past))]
+        return [x async for x in answer(build(llm, library), PROFILE, [], TODAY, text, list(past))]
     events = asyncio.run(go())
-    return "".join(t for kind, t in events if kind == "text"), [t for kind, t in events if kind == "status"]
+    return full_text(events), [t for kind, t in events if kind == "status"]
 
 
 def test_law_answer_shows_its_source_and_hides_numbers(tmp_path):
@@ -86,3 +89,33 @@ def test_marks_split_anywhere_are_removed_and_other_brackets_stay():
 def test_made_up_numbers_give_no_source_and_sources_are_not_sent_back():
     assert source_line([LAW], [7, 0]) == ""
     assert without_sources("답" + source_line([LAW], [1])) == "답"
+
+
+def test_wrong_number_is_rewritten_once(tmp_path):
+    llm = Fake(reply=[["연차는 20일이에요 [1]."], ["연차는 15일이에요 [1]."]])
+    reply, _ = run(llm, "연차는 며칠이에요?", tmp_path)
+    assert reply.startswith("연차는 15일이에요.\n\n출처: 근로기준법 제60조") and "20일" not in reply
+    # 틀린 답 자체는 보여주지 않고 주의할 점만 알려준다
+    assert len(llm.messages) == 1 and "- 20일" in llm.messages[0]["content"]
+
+
+@pytest.mark.parametrize("bad, shown", [("연차는 20일이에요 [1].", LAW.text), ("연차는 많아요.", "확인하지 못했어요")])
+def test_still_wrong_shows_the_original_instead(tmp_path, bad, shown):
+    llm = Fake(reply=[[bad], [bad], ["세 번째는 없어야 한다"]])
+    reply, _ = run(llm, "연차는 며칠이에요?", tmp_path)
+    assert shown in reply and "1350" in reply and bad[:8] not in reply and len(llm.reply) == 1
+
+
+@pytest.mark.parametrize("reply, wrong", [
+    ("50% 더 받아요", 0), ("100분의 50이에요", 0), ("1년에 15일, 3개월이에요. 1350에 물어보세요", 0), ("제60조예요", 0),
+    ("질문하신 91일은요", 0), ("50일이에요", 1), ("16일이에요", 1), ("제61조예요", 1), ("30명 미만은 8시간이에요", 2),
+    ("2026년 7월 1일 시행이에요", 0), ("2025년 시행이에요", 1),
+])
+def test_numbers_and_articles_are_compared_with_units(reply, wrong):
+    p = Passage("근로기준법", "제60조", "가", "1년에 15일, 3개월, 통상임금의 100분의 50", "시행일: 2026-07-01", "u")
+    assert len(problems(reply, [p], [1], "91일 됐어요")) == wrong
+
+
+def test_nothing_is_sent_to_langsmith():
+    from langsmith.utils import tracing_is_enabled
+    assert not tracing_is_enabled()

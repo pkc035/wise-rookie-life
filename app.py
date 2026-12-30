@@ -11,7 +11,8 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 import prompts
 import safety
-from answer import Library, answer, without_sources
+from answer import answer, build, full_text, without_sources
+from library import Library
 from llm import MODEL, Demo, LLMError, Ollama
 from store import Store
 
@@ -52,7 +53,7 @@ def history_for_api(messages: list[dict]) -> list[dict]:
 
 def create_app(store: Store, llm) -> FastAPI:
     app = FastAPI(title="옆자리")
-    library = Library(llm)
+    graph = build(llm, Library(llm))
     # 다른 사이트가 이 로컬 서버를 읽지 못하게 한다
     app.add_middleware(
         TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"]
@@ -104,14 +105,13 @@ def create_app(store: Store, llm) -> FastAPI:
         async def run():
             parts = []
             try:
-                async for type_, piece in answer(llm, library, profile, notes, today, text, past):
-                    if type_ == "text":
-                        parts.append(piece)
+                async for type_, piece in answer(graph, profile, notes, today, text, past):
+                    parts.append((type_, piece))
                     yield line(type=type_, text=piece)
             except LLMError as e:
                 yield line(type="error", message=str(e))
                 return
-            reply = "".join(parts).strip()
+            reply = full_text(parts)
             if not reply:
                 yield line(type="error", message="빈 답변이 왔어요. 다시 보내주세요.")
                 return

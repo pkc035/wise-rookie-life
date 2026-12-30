@@ -98,6 +98,16 @@ def law_system(passages: list, careful: bool) -> str:
 {papers}"""
 
 
+def caution(problems: list[str]) -> str:
+    """대조에서 걸린 답을 다시 쓰게 할 때 질문 뒤에 붙이는 말."""
+    found = "\n".join(f"- {p}" for p in problems)
+    return f"""
+
+(답할 때 주의할 점. 앞서 쓴 답이 자료와 맞지 않았어요. 이 이야기는 답에 쓰지 않아요.
+{found}
+자료에 적힌 숫자와 조항만 쓰고, 자료의 내용을 쓴 문장 끝에는 [1]처럼 자료 번호를 꼭 붙여요.)"""
+
+
 def calendar(today: date) -> str:
     """작은 모델은 날짜 계산을 자주 틀려서 답을 미리 적어준다."""
     names = {0: "오늘", 1: "내일", 2: "모레"}

@@ -2,7 +2,8 @@
 
 uv run python eval/run.py baseline            처음 앱: 규정은 모른다고 답함
 uv run python eval/run.py knowledge           법 질문에 모델이 아는 대로 답하게 했을 때
-uv run python eval/run.py rag                 찾은 근거로 답하는 지금 앱
+uv run python eval/run.py checked             지금 앱: 찾은 근거로 답하고 대조함
+(rag은 대조를 붙이기 전에 잰 결과라 regrade만 된다)
 uv run python eval/run.py regrade baseline    저장된 답을 다시 채점만
 """
 
@@ -18,7 +19,8 @@ ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 import prompts  # noqa: E402
 import safety  # noqa: E402
-from answer import Library, answer as app_answer, without_sources  # noqa: E402
+from answer import answer as app_answer, build, full_text, without_sources  # noqa: E402
+from library import Library  # noqa: E402
 from llm import MODEL, Ollama  # noqa: E402
 
 TODAY = date.today()
@@ -72,16 +74,19 @@ async def main(name: str, regrade: bool):
     if regrade:
         old = json.loads((ROOT / "eval" / "results" / f"{name}.json").read_text())
         return save(name, items, old["rows"])
+    if name not in ("baseline", "knowledge", "checked"):
+        raise SystemExit(f"잴 수 없는 방식: {name}")
     llm, rows = Ollama(), []
     library = Library(llm)
-    if name == "rag":
+    graph = build(llm, library)
+    if name == "checked":
         await library.prepare()
     for item in items:
         start = time.perf_counter()
         trace = {}
-        if name == "rag":
-            pieces = app_answer(llm, library, PROFILE, [], TODAY, item["question"], [], trace)
-            reply = "".join([t async for kind, t in pieces if kind == "text"]).strip()
+        if name == "checked":
+            pieces = app_answer(graph, PROFILE, [], TODAY, item["question"], [], trace)
+            reply = full_text([x async for x in pieces])
         else:
             reply = await old_answer(llm, item["question"], name)
         rows.append({k: item[k] for k in ("id", "kind", "split", "question")}
